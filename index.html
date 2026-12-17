@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>emneleg.mn — Улаанбаатарын Хүний болон Мал Эмнэлгийн Лавлах</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet.js CSS & JS (OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <!-- Supabase JS v2 SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            },
+            vet: {
+              50: '#f0fdf4',
+              100: '#dcfce7',
+              600: '#16a34a',
+              700: '#15803d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --font-scale: 1;
+    }
+
+    html {
+      font-size: calc(16px * var(--font-scale));
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* High contrast accessibility mode (WCAG 2.2 AAA inspired) */
+    body.high-contrast {
+      background-color: #000000 !important;
+      color: #ffffff !important;
+    }
+
+    body.high-contrast .hc-surface {
+      background-color: #0a0a0a !important;
+      color: #ffffff !important;
+      border-color: #ffffff !important;
+    }
+
+    body.high-contrast .hc-muted {
+      color: #e5e7eb !important;
+    }
+
+    body.high-contrast .hc-btn-primary {
+      background-color: #ffff00 !important;
+      color: #000000 !important;
+      border: 2px solid #ffffff !important;
+      font-weight: 700 !important;
+    }
+
+    body.high-contrast .hc-badge {
+      border: 1.5px solid #ffffff !important;
+      background-color: #111827 !important;
+      color: #ffffff !important;
+    }
+
+    /* Strong visible keyboard focus rings (WCAG 2.4.7 / 2.4.11) */
+    *:focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px;
+      border-radius: 0.5rem;
+    }
+
+    body.high-contrast *:focus-visible {
+      outline: 4px solid #ffff00 !important;
+      outline-offset: 2px !important;
+    }
+
+    /* Custom scrollbar for clinic list */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: rgba(148, 163, 184, 0.12);
+      border-radius: 9999px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: rgba(71, 85, 105, 0.7);
+    }
+
+    /* Leaflet map styling */
+    #map-container {
+      width: 100%;
+      height: 100%;
+      min-height: 440px;
+      position: relative;
+      border-radius: 1rem;
+      z-index: 10;
+    }
+
+    .dark .leaflet-tile-pane {
+      filter: brightness(0.88) contrast(1.05);
+    }
+
+    .center-pin-crosshair {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+  <!-- Skip to main content link -->
+  <a
+    href="#main-content"
+    class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-blue-700 focus:text-white focus:font-semibold focus:shadow-lg"
+  >
+    Үндсэн агуулга руу шилжих
+  </a>
+
+  <!-- Live region for screen reader announcements -->
+  <div id="a11y-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Top Header -->
+  <header class="hc-surface sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Clickable Brand Logo & Title -> Returns to Home Page -->
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            id="btn-logo-home"
+            class="group flex items-center gap-3 text-left rounded-2xl p-1 -m-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition cursor-pointer"
+            title="Нүүр хуудас руу буцах"
+            aria-label="emneleg.mn нүүр хуудас руу очих"
+          >
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-emerald-600 flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform shrink-0" aria-hidden="true">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xl sm:text-2xl font-extrabold tracking-tight text-blue-700 dark:text-blue-400 group-hover:text-blue-600">
+                  emneleg.mn
+                </span>
+                <span class="hc-badge text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  Улаанбаатар
+                </span>
+              </div>
+              <p class="hc-muted text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                Хүний болон мал эмнэлгийн нэгдсэн лавлах
+              </p>
+            </div>
+          </button>
+        </div>
+
+        <!-- Top-Right Navigation & Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- View Switcher: Home vs Directory -->
+          <nav class="flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700" aria-label="Хуудас шилжүүлэх">
+            <button
+              type="button"
+              id="nav-home-btn"
+              class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-xs"
+            >
+              Нүүр
+            </button>
+            <button
+              type="button"
+              id="nav-directory-btn"
+              class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            >
+              Газрын зураг & Лавлах
+            </button>
+          </nav>
+
+          <button
+            type="button"
+            id="btn-open-add-clinic"
+            class="hc-btn-primary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Эмнэлэг нэмэх</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-open-survey"
+            class="hc-surface inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+            </svg>
+            <span>Үнэлгээ</span>
+          </button>
+
+          <!-- Supabase DB Settings Button -->
+          <button
+            type="button"
+            id="btn-open-supabase"
+            class="hc-surface inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold transition cursor-pointer"
+            title="Supabase өгөгдлийн сан холбох"
+          >
+            <span id="supabase-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span id="supabase-status-label">Supabase</span>
+          </button>
+
+          <!-- WCAG Accessibility Button -->
+          <button
+            type="button"
+            id="btn-open-a11y"
+            class="hc-surface inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-semibold transition cursor-pointer"
+            aria-expanded="false"
+            aria-controls="modal-a11y"
+            title="Хүртээмжийн тохиргоо"
+          >
+            <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            <span class="hidden sm:inline">WCAG</span>
+          </button>
+
+          <!-- Top-Right "Анхны тусламж" (First Aid) Button -->
+          <button
+            type="button"
+            id="btn-open-first-aid"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-sm shadow-rose-600/20 transition cursor-pointer"
+            title="Анхны тусламжийн видео заавар"
+          >
+            <svg class="w-4 h-4 animate-pulse" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+            </svg>
+            <span>Анхны тусламж</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Status / Feedback Banner -->
+  <div id="status-banner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3" role="status" aria-live="polite">
+    <div class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 text-sm">
+      <span id="status-banner-text"></span>
+      <button type="button" id="btn-dismiss-banner" class="text-xs font-semibold underline hover:no-underline cursor-pointer">Хаах</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main id="main-content" class="flex-1 w-full">
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: MODERN HOME PAGE (НҮҮР ХУУДАС)                                -->
+    <!-- ===================================================================== -->
+    <section id="home-view" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12">
+      <!-- Hero Card -->
+      <div class="hc-surface relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-blue-800 to-emerald-800 text-white p-7 sm:p-12 shadow-xl">
+        <div class="relative z-10 max-w-3xl space-y-5">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur border border-white/25 text-xs sm:text-sm font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+            <span>OpenStreetMap & Nominatim • Улаанбаатар хот</span>
+          </div>
+
+          <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+            Танд болон таны хайртай амьтанд ойрхон эмнэлгийг хормын дотор олоорой
+          </h1>
+
+          <p class="text-blue-100 text-base sm:text-lg leading-relaxed max-w-2xl">
+            Улаанбаатар хотын хүний болон мал эмнэлгүүдийн байршил, 24/7 яаралтай тусламж, үйлчилгээний чиглэл, хэрэглэгчдийн бодит үнэлгээг нэг дороос хайж газрын зураг дээр харна уу.
+          </p>
+
+          <!-- Hero Quick Search Form -->
+          <form id="hero-search-form" class="pt-2 flex flex-col sm:flex-row gap-2.5 max-w-2xl">
+            <div class="relative flex-1">
+              <label for="hero-search-input" class="sr-only">Эмнэлэг эсвэл үйлчилгээ хайх</label>
+              <input
+                id="hero-search-input"
+                type="search"
+                placeholder="Эмнэлгийн нэр, вакцин, шүд, яаралтай тусламж..."
+                class="w-full px-4 py-3.5 rounded-2xl bg-white text-slate-900 placeholder-slate-500 text-sm sm:text-base font-medium shadow-md focus:ring-4 focus:ring-blue-300"
+              />
+            </div>
+            <button
+              type="submit"
+              class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-md transition cursor-pointer shrink-0"
+            >
+              Хайх & Газрын зураг →
+            </button>
+          </form>
+
+          <!-- Hero Action Pills -->
+          <div class="pt-2 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              id="hero-btn-open-map"
+              class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-sm font-semibold transition cursor-pointer"
+            >
+              Бүх эмнэлгийг газрын зураг дээр харах
+            </button>
+            <button
+              type="button"
+              id="hero-btn-first-aid"
+              class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold shadow-sm transition cursor-pointer"
+            >
+              ♥ Анхны тусламжийн заавар үзэх
+            </button>
+          </div>
+        </div>
+
+        <!-- Decorative subtle circles -->
+        <div class="hidden lg:block absolute -right-16 -bottom-16 w-80 h-80 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true"></div>
+        <div class="hidden lg:block absolute right-24 top-8 w-44 h-44 rounded-full bg-emerald-400/20 blur-xl pointer-events-none" aria-hidden="true"></div>
+      </div>
+
+      <!-- Live Statistics Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+          <p class="hc-muted text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">Нийт эмнэлэг</p>
+          <p id="stat-total" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">0</p>
+          <p class="text-xs text-blue-600 dark:text-blue-400 font-semibold mt-1">Улаанбаатар хот</p>
+        </div>
+
+        <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+          <p class="hc-muted text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">Хүний эмнэлэг</p>
+          <p id="stat-human" class="text-2xl sm:text-3xl font-extrabold text-blue-600 dark:text-blue-400 mt-1">0</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Улсын болон хувийн</p>
+        </div>
+
+        <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+          <p class="hc-muted text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">Мал эмнэлэг</p>
+          <p id="stat-vet" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">0</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Тэжээвэр амьтан & мал</p>
+        </div>
+
+        <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-xs">
+          <p class="hc-muted text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">24/7 Яаралтай</p>
+          <p id="stat-247" class="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">0</p>
+          <p id="stat-rating-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Тасралтгүй ажиллагаатай</p>
+        </div>
+      </div>
+
+      <!-- Quick Category & Emergency Cards -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl sm:text-2xl font-extrabold">Чиглэлээр шууд хайх</h2>
+          <button type="button" id="home-link-all-clinics" class="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+            Бүгдийг харах →
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- Card 1: Human Clinics -->
+          <button
+            type="button"
+            data-home-jump-cat="human"
+            class="hc-surface group text-left bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-blue-500 dark:hover:border-blue-500 shadow-xs hover:shadow-md transition cursor-pointer"
+          >
+            <div class="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+              </svg>
+            </div>
+            <h3 class="text-lg font-bold group-hover:text-blue-600 dark:group-hover:text-blue-400">Хүний эмнэлэг</h3>
+            <p class="hc-muted text-sm text-slate-600 dark:text-slate-400 mt-1.5">
+              Төв эмнэлгүүд, төрөх газар, оношилгооны төв, дотор, мэс засал, хүүхдийн эмнэлгүүд.
+            </p>
+            <span class="inline-block mt-4 text-xs font-bold text-blue-700 dark:text-blue-400">Жагсаалт нээх →</span>
+          </button>
+
+          <!-- Card 2: Veterinary Clinics -->
+          <button
+            type="button"
+            data-home-jump-cat="vet"
+            class="hc-surface group text-left bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-emerald-500 dark:hover:border-emerald-500 shadow-xs hover:shadow-md transition cursor-pointer"
+          >
+            <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+              </svg>
+            </div>
+            <h3 class="text-lg font-bold group-hover:text-emerald-600 dark:group-hover:text-emerald-400">Мал, тэжээвэр амьтны эмнэлэг</h3>
+            <p class="hc-muted text-sm text-slate-600 dark:text-slate-400 mt-1.5">
+              Нохой, муурны үзлэг, вакцинжуулалт, ариутгал, эхо оношилгоо болон яаралтай мал эмнэлэг.
+            </p>
+            <span class="inline-block mt-4 text-xs font-bold text-emerald-700 dark:text-emerald-400">Жагсаалт нээх →</span>
+          </button>
+
+          <!-- Card 3: 24/7 Urgent Clinics -->
+          <button
+            type="button"
+            id="home-jump-247"
+            class="hc-surface group text-left bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 hover:border-amber-500 dark:hover:border-amber-500 shadow-xs hover:shadow-md transition cursor-pointer"
+          >
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h3 class="text-lg font-bold group-hover:text-amber-600 dark:group-hover:text-amber-400">24/7 Яаралтай тусламж</h3>
+            <p class="hc-muted text-sm text-slate-600 dark:text-slate-400 mt-1.5">
+              Шөнө орой болон амралтын өдрүүдэд тасралтгүй 24 цагаар ажилладаг эмнэлгүүд.
+            </p>
+            <span class="inline-block mt-4 text-xs font-bold text-amber-700 dark:text-amber-400">24/7 эмнэлгүүд →</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- District Quick Pills -->
+      <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800">
+        <h2 class="text-base sm:text-lg font-bold mb-3">Дүүргээр шүүж харах</h2>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" data-home-district="Сүхбаатар" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Сүхбаатар</button>
+          <button type="button" data-home-district="Чингэлтэй" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Чингэлтэй</button>
+          <button type="button" data-home-district="Баянзүрх" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Баянзүрх</button>
+          <button type="button" data-home-district="Баянгол" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Баянгол</button>
+          <button type="button" data-home-district="Хан-Уул" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Хан-Уул</button>
+          <button type="button" data-home-district="Сонгинохайрхан" class="home-district-btn px-4 py-2 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white dark:bg-slate-800 dark:hover:bg-blue-600 text-sm font-semibold transition cursor-pointer">Сонгинохайрхан</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: DIRECTORY & OPENSTREETMAP + NOMINATIM VIEW                    -->
+    <!-- ===================================================================== -->
+    <section id="directory-view" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+      <!-- Filter Bar -->
+      <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-xs">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+          <!-- Search input -->
+          <div class="md:col-span-5 relative">
+            <label for="search-input" class="sr-only">Эмнэлгийн нэр, үйлчилгээ эсвэл хаягаар хайх</label>
+            <div class="absolute inset-y-0 left-3 flex items-center pointer-events-none text-slate-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+              </svg>
+            </div>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Эмнэлгийн нэр, үйлчилгээ, хаягаар хайх..."
+              class="hc-surface w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:bg-white dark:focus:bg-slate-900"
+            />
+          </div>
+
+          <!-- Category segmented buttons -->
+          <div class="md:col-span-4 flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700" role="group" aria-label="Эмнэлгийн төрөл шүүх">
+            <button
+              type="button"
+              data-category-filter="all"
+              class="category-btn flex-1 py-2 px-2.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer bg-blue-600 text-white shadow-sm"
+              aria-pressed="true"
+            >
+              Бүгд
+            </button>
+            <button
+              type="button"
+              data-category-filter="human"
+              class="category-btn flex-1 py-2 px-2.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/60"
+              aria-pressed="false"
+            >
+              Хүний эмнэлэг
+            </button>
+            <button
+              type="button"
+              data-category-filter="vet"
+              class="category-btn flex-1 py-2 px-2.5 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/60"
+              aria-pressed="false"
+            >
+              Мал эмнэлэг
+            </button>
+          </div>
+
+          <!-- District select + 24/7 toggle -->
+          <div class="md:col-span-3 flex items-center gap-2">
+            <label for="district-select" class="sr-only">Дүүрэг сонгох</label>
+            <select
+              id="district-select"
+              class="hc-surface flex-1 min-w-0 py-2.5 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-medium cursor-pointer"
+            >
+              <option value="all">Бүх дүүрэг</option>
+              <option value="Сүхбаатар">Сүхбаатар</option>
+              <option value="Чингэлтэй">Чингэлтэй</option>
+              <option value="Баянзүрх">Баянзүрх</option>
+              <option value="Баянгол">Баянгол</option>
+              <option value="Хан-Уул">Хан-Уул</option>
+              <option value="Сонгинохайрхан">Сонгинохайрхан</option>
+            </select>
+
+            <button
+              type="button"
+              id="btn-filter-247"
+              class="hc-surface px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-bold transition cursor-pointer shrink-0"
+              aria-pressed="false"
+              title="24 цагийн ажиллагаатай эмнэлгүүдээр шүүх"
+            >
+              24/7
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-column Clinic List & OpenStreetMap -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left Column: Clinic List -->
+        <div class="lg:col-span-5 flex flex-col gap-3" aria-label="Эмнэлгүүдийн жагсаалт">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-base sm:text-lg font-bold">
+              Олдсон эмнэлэг: <span id="clinic-count" class="text-blue-600 dark:text-blue-400">0</span>
+            </h2>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                id="btn-locate-me"
+                class="hc-surface inline-flex items-center gap-1 text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-300 transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Миний байршил</span>
+              </button>
+              <button
+                type="button"
+                id="btn-reset-filters"
+                class="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 underline cursor-pointer"
+              >
+                Цэвэрлэх
+              </button>
+            </div>
+          </div>
+
+          <!-- Survey Average Summary Strip -->
+          <div id="survey-summary-bar" class="hc-surface flex items-center justify-between px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm">
+            <span class="hc-muted text-slate-600 dark:text-slate-400">Хэрэглэгчийн сэтгэл ханамж:</span>
+            <strong id="survey-summary-text" class="text-emerald-700 dark:text-emerald-400">Үнэлгээ хараахан алга</strong>
+          </div>
+
+          <!-- Scrollable Clinic Cards Container -->
+          <div id="clinic-list" class="space-y-3 max-h-[66vh] overflow-y-auto pr-1 custom-scrollbar" role="list">
+            <!-- Cards rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- Right Column: OpenStreetMap + Nominatim Geocoding -->
+        <div class="lg:col-span-7 flex flex-col gap-3 lg:sticky lg:top-24" aria-label="OpenStreetMap газрын зураг">
+          <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 space-y-3">
+            <!-- Nominatim Place/Address Search Bar on Map -->
+            <form id="nominatim-map-search-form" class="flex gap-2">
+              <label for="nominatim-map-query" class="sr-only">OpenStreetMap / Nominatim байршил хайх</label>
+              <input
+                id="nominatim-map-query"
+                type="text"
+                placeholder="Гудамж, хороолол, барилга хайх (Nominatim OSM)..."
+                class="hc-surface flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm"
+              />
+              <button
+                type="submit"
+                id="btn-nominatim-search"
+                class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer shrink-0"
+              >
+                Байршил олох
+              </button>
+            </form>
+
+            <!-- Map Legend & Center Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  <span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>
+                  Хүний эмнэлэг
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span>
+                  Мал эмнэлэг
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                  Таны байршил
+                </span>
+              </div>
+
+              <button
+                type="button"
+                id="btn-center-ub"
+                class="hc-surface px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold transition cursor-pointer"
+                title="Улаанбаатарын төвд төвлөрүүлэх"
+              >
+                УБ төв
+              </button>
+            </div>
+
+            <!-- OpenStreetMap Leaflet Viewport -->
+            <div class="relative h-[460px] sm:h-[520px] w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+              <div id="map-container" role="region" aria-label="Улаанбаатар хотын OpenStreetMap газрын зураг"></div>
+
+              <!-- Crosshair shown when picking coordinates for a new clinic -->
+              <div id="picker-crosshair" class="center-pin-crosshair hidden" aria-hidden="true">
+                <div class="flex flex-col items-center">
+                  <span class="px-2.5 py-1 rounded-full bg-slate-900/90 text-white text-xs font-semibold shadow-lg mb-1">
+                    Зургийн төв цэгээр байршил авна
+                  </span>
+                  <div class="w-8 h-8 rounded-full border-2 border-rose-600 bg-rose-500/20 flex items-center justify-center shadow">
+                    <div class="w-2.5 h-2.5 rounded-full bg-rose-600"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Selected Clinic Info Card Overlay -->
+              <div
+                id="map-info-card"
+                class="hc-surface hidden absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-96 z-[600] bg-white/95 dark:bg-slate-900/95 backdrop-blur p-4 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700"
+                role="dialog"
+                aria-label="Сонгосон эмнэлгийн мэдээлэл"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span id="info-card-badge" class="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full mb-1"></span>
+                    <h3 id="info-card-title" class="text-base font-bold leading-snug"></h3>
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-close-info-card"
+                    class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                    aria-label="Мэдээллийн цонхыг хаах"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p id="info-card-address" class="hc-muted text-xs text-slate-600 dark:text-slate-400 mt-1.5"></p>
+                <p id="info-card-services" class="text-xs font-medium text-slate-700 dark:text-slate-300 mt-1.5"></p>
+                <div class="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                  <span id="info-card-phone" class="font-semibold text-blue-700 dark:text-blue-400"></span>
+                  <span id="info-card-coords" class="text-slate-500 font-mono"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Map Footer -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
+              <span>© OpenStreetMap contributors • Nominatim Geocoding</span>
+              <span id="map-center-readout" class="font-mono">47.9186, 106.9177</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="hc-surface mt-10 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+      <p><strong class="text-slate-900 dark:text-slate-100">emneleg.mn</strong> — OpenStreetMap & Supabase дэмжлэгтэй Улаанбаатарын эмнэлгийн лавлах.</p>
+      <p id="footer-db-note">Өгөгдлийн сан: Supabase PostgreSQL</p>
+    </div>
+  </footer>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 1: FIRST AID VIDEO MODAL (АНХНЫ ТУСЛАМЖ)                          -->
+  <!-- ======================================================================= -->
+  <div
+    id="modal-first-aid"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-first-aid-title"
+  >
+    <div class="hc-surface bg-white dark:bg-slate-900 w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center font-bold">♥</span>
+          <div>
+            <h2 id="modal-first-aid-title" class="text-lg font-extrabold text-rose-600 dark:text-rose-400">
+              Анхны тусламжийн видео заавар
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Яаралтай үед амь нас аврах анхан шатны арга хэмжээ</p>
+          </div>
+        </div>
+        <button type="button" data-close-modal="modal-first-aid" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Цонхыг хаах">
+          ✕
+        </button>
+      </div>
+
+      <!-- Responsive YouTube Embed -->
+      <div class="aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 shadow-inner">
+        <iframe
+          id="first-aid-iframe"
+          class="w-full h-full"
+          src=""
+          data-video-src="https://www.youtube.com/embed/3Hw8ndwHYuM?rel=0"
+          title="Анхны тусламжийн сургалтын видео"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+
+      <!-- Direct YouTube Link & Mongolia Emergency Numbers -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900">
+        <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-rose-900 dark:text-rose-200">
+          <span>Яаралтай дуудлага:</span>
+          <a href="tel:103" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white">103 Түргэн</a>
+          <a href="tel:101" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white">101/105 ОБЕГ</a>
+          <a href="tel:102" class="px-2.5 py-1 rounded-lg bg-blue-700 text-white">102 Цагдаа</a>
+        </div>
+
+        <a
+          href="https://youtu.be/3Hw8ndwHYuM?si=N_-Wl0686ExaV8-4"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-300 hover:underline shrink-0"
+        >
+          <span>YouTube дээр нээх ↗</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 2: ADD CLINIC MODAL (WITH NOMINATIM GEOCODING)                    -->
+  <!-- ======================================================================= -->
+  <div
+    id="modal-add-clinic"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-add-clinic-title"
+  >
+    <div class="hc-surface bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-add-clinic-title" class="text-lg font-bold">Шинэ эмнэлэг бүртгэх</h2>
+        <button type="button" data-close-modal="modal-add-clinic" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Цонхыг хаах">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-add-clinic" class="space-y-4">
+        <div>
+          <label for="clinic-name" class="block text-sm font-semibold mb-1">Эмнэлгийн нэр *</label>
+          <input id="clinic-name" type="text" required placeholder="Жишээ нь: Ачтан Элит Эмнэлэг" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="clinic-category" class="block text-sm font-semibold mb-1">Төрөл *</label>
+            <select id="clinic-category" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm">
+              <option value="human">Хүний эмнэлэг</option>
+              <option value="vet">Мал эмнэлэг</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="clinic-district" class="block text-sm font-semibold mb-1">Дүүрэг *</label>
+            <select id="clinic-district" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm">
+              <option value="Сүхбаатар">Сүхбаатар</option>
+              <option value="Чингэлтэй">Чингэлтэй</option>
+              <option value="Баянзүрх">Баянзүрх</option>
+              <option value="Баянгол">Баянгол</option>
+              <option value="Хан-Уул">Хан-Уул</option>
+              <option value="Сонгинохайрхан">Сонгинохайрхан</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="clinic-address" class="block text-sm font-semibold mb-1">Хаяг *</label>
+          <div class="flex gap-2">
+            <input id="clinic-address" type="text" required placeholder="Жишээ нь: СБД, 8-р хороо, Оюутны гудамж" class="hc-surface flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm" />
+            <button
+              type="button"
+              id="btn-nominatim-geocode-address"
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold cursor-pointer shrink-0"
+              title="Nominatim-аар хаягийн координат олох"
+            >
+              Хаягаар олох
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="clinic-phone" class="block text-sm font-semibold mb-1">Утасны дугаар *</label>
+            <input id="clinic-phone" type="tel" required placeholder="7711-0000" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm" />
+          </div>
+
+          <div class="flex items-end pb-1">
+            <label class="inline-flex items-center gap-2 text-sm font-semibold cursor-pointer">
+              <input id="clinic-is247" type="checkbox" class="w-4 h-4 rounded text-blue-600" />
+              <span>24 цагаар ажилладаг</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label for="clinic-services" class="block text-sm font-semibold mb-1">Үндсэн үйлчилгээ (таслалаар тусгаарлана)</label>
+          <input id="clinic-services" type="text" placeholder="Дотрын үзлэг, Яаралтай тусламж, Вакцин" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm" />
+        </div>
+
+        <!-- Coordinate Picker using OpenStreetMap Center & Nominatim Reverse -->
+        <div class="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-blue-900 dark:text-blue-200">OpenStreetMap координат</span>
+            <button
+              type="button"
+              id="btn-pick-map-center"
+              class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              Зургийн төвөөс авах
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="clinic-lat" class="block text-xs font-semibold mb-0.5">Өргөрөг (Lat)</label>
+              <input id="clinic-lat" type="number" step="0.0001" value="47.9186" required class="hc-surface w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+            </div>
+            <div>
+              <label for="clinic-lng" class="block text-xs font-semibold mb-0.5">Уртраг (Lng)</label>
+              <input id="clinic-lng" type="number" step="0.0001" value="106.9177" required class="hc-surface w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="modal-add-clinic" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">
+            Болих
+          </button>
+          <button type="submit" class="hc-btn-primary px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
+            Хадгалах
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 3: SATISFACTION SURVEY MODAL                                      -->
+  <!-- ======================================================================= -->
+  <div
+    id="modal-survey"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-survey-title"
+  >
+    <div class="hc-surface bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-survey-title" class="text-lg font-bold">Үйлчилгээний сэтгэл ханамжийн судалгаа</h2>
+        <button type="button" data-close-modal="modal-survey" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Цонхыг хаах">
+          ✕
+        </button>
+      </div>
+
+      <form id="form-survey" class="space-y-4">
+        <div>
+          <label for="survey-clinic" class="block text-sm font-semibold mb-1">Эмнэлэг сонгох</label>
+          <select id="survey-clinic" class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm"></select>
+        </div>
+
+        <div>
+          <span class="block text-sm font-semibold mb-1.5">Үнэлгээ (1–5 од) *</span>
+          <div id="survey-stars" class="flex gap-2" role="radiogroup" aria-label="1-ээс 5 од хүртэл үнэлэх">
+            <button type="button" data-rating="1" class="star-btn px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold cursor-pointer">1 ★</button>
+            <button type="button" data-rating="2" class="star-btn px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold cursor-pointer">2 ★</button>
+            <button type="button" data-rating="3" class="star-btn px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold cursor-pointer">3 ★</button>
+            <button type="button" data-rating="4" class="star-btn px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold cursor-pointer">4 ★</button>
+            <button type="button" data-rating="5" class="star-btn px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold bg-amber-400 text-slate-950 border-amber-500 cursor-pointer">5 ★</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="survey-comment" class="block text-sm font-semibold mb-1">Сэтгэгдэл / Санал</label>
+          <textarea id="survey-comment" rows="3" placeholder="Үйлчилгээний чанар, хүлээгдэл, эмч нарын хандлагын талаар..." class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm"></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" data-close-modal="modal-survey" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">
+            Хаах
+          </button>
+          <button type="submit" class="hc-btn-primary px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer">
+            Илгээх
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 4: SUPABASE DATABASE CONNECTION MODAL                             -->
+  <!-- ======================================================================= -->
+  <div
+    id="modal-supabase"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-supabase-title"
+  >
+    <div class="hc-surface bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="modal-supabase-title" class="text-lg font-bold">Supabase Өгөгдлийн Сан Холбох</h2>
+        <button type="button" data-close-modal="modal-supabase" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Цонхыг хаах">
+          ✕
+        </button>
+      </div>
+
+      <p class="hc-muted text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+        Supabase төслийнхөө <strong>Project URL</strong> болон <strong>API Key</strong>-г оруулж холбосноор эмнэлэг болон үнэлгээний өгөгдөл таны Supabase PostgreSQL баазад хадгалагдана.
+      </p>
+
+      <form id="form-supabase-config" class="space-y-3">
+        <div>
+          <label for="supabase-url" class="block text-xs sm:text-sm font-semibold mb-1">Supabase Project URL</label>
+          <input
+            id="supabase-url"
+            type="url"
+            placeholder="https://qzkjkgbxtfczyytnvkgi.supabase.co"
+            class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-mono"
+          />
+        </div>
+
+        <div>
+          <label for="supabase-anon-key" class="block text-xs sm:text-sm font-semibold mb-1">Supabase API Key</label>
+          <input
+            id="supabase-anon-key"
+            type="text"
+            placeholder="sb_publishable_..."
+            class="hc-surface w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-mono"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            id="btn-disconnect-supabase"
+            class="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold cursor-pointer"
+          >
+            Салгах (Local горим)
+          </button>
+
+          <div class="flex gap-2">
+            <button type="button" data-close-modal="modal-supabase" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">
+              Хаах
+            </button>
+            <button type="submit" class="hc-btn-primary px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer">
+              Холбох & Синк хийх
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- SQL Setup Helper -->
+      <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Supabase SQL Editor дээр ажиллуулах хүснэгтүүд:</span>
+          <button type="button" id="btn-copy-sql" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+            SQL хуулах
+          </button>
+        </div>
+        <pre id="supabase-sql-snippet" class="p-3 rounded-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto leading-relaxed">create table if not exists clinics (
+  id text primary key,
+  name text not null,
+  category text not null,
+  district text not null,
+  address text not null,
+  phone text not null,
+  is247 boolean default false,
+  services text[] default '{}',
+  lat double precision not null,
+  lng double precision not null
+);
+
+create table if not exists surveys (
+  id text primary key,
+  clinic_id text not null,
+  rating integer not null,
+  comment text,
+  created_at timestamptz default now()
+);
+
+alter table clinics enable row level security;
+alter table surveys enable row level security;
+drop policy if exists "Public read clinics" on clinics;
+drop policy if exists "Public insert clinics" on clinics;
+drop policy if exists "Public read surveys" on surveys;
+drop policy if exists "Public insert surveys" on surveys;
+create policy "Public read clinics" on clinics for select using (true);
+create policy "Public insert clinics" on clinics for insert with check (true);
+create policy "Public read surveys" on surveys for select using (true);
+create policy "Public insert surveys" on surveys for insert with check (true);</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 5: WCAG 2.2 ACCESSIBILITY CONTROLS MODAL                          -->
+  <!-- ======================================================================= -->
+  <div
+    id="modal-a11y"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-a11y-title"
+  >
+    <div class="hc-surface bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-a11y-title" class="text-lg font-bold">Хүртээмжийн тохиргоо (WCAG 2.2)</h2>
+        <button type="button" data-close-modal="modal-a11y" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Цонхыг хаах">
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <span class="block text-sm font-semibold mb-2">Үсгийн хэмжээ</span>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-font-scale="1" class="font-scale-btn py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">100%</button>
+            <button type="button" data-font-scale="1.15" class="font-scale-btn py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">115%</button>
+            <button type="button" data-font-scale="1.3" class="font-scale-btn py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold cursor-pointer">130%</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <div>
+            <p class="text-sm font-semibold">Өндөр тодосгол (High Contrast)</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Харааны ялгарал нэмэгдүүлэх горим</p>
+          </div>
+          <input id="toggle-high-contrast" type="checkbox" class="w-5 h-5 rounded cursor-pointer" />
+        </div>
+
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <div>
+            <p class="text-sm font-semibold">Харанхуй горим (Dark Mode)</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Шөнийн цагт нүдэнд ээлтэй өнгө</p>
+          </div>
+          <input id="toggle-dark-mode" type="checkbox" class="w-5 h-5 rounded cursor-pointer" />
+        </div>
+
+        <div class="flex justify-end pt-2">
+          <button type="button" data-close-modal="modal-a11y" class="hc-btn-primary px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold cursor-pointer">
+            Болсон
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & INITIAL ULAANBAATAR CLINIC DATASET
+      // =========================================================================
+      const STORAGE_KEYS = {
+        CLINICS: 'emneleg_mn_clinics_v2',
+        SURVEYS: 'emneleg_mn_surveys_v2',
+        A11Y: 'emneleg_mn_a11y_v2',
+        SUPABASE: 'emneleg_mn_supabase_cfg_v2',
+      };
+
+      const DEFAULT_SUPABASE_CONFIG = {
+        url: 'https://qzkjkgbxtfczyytnvkgi.supabase.co',
+        anonKey: 'sb_publishable_Be51pZnfSJ-0EcZo1LrxJg_r9exXH5v',
+      };
+
+      const UB_CENTER = [47.9186, 106.9177];
+
+      const INITIAL_CLINICS = [
+        {
+          id: 'c-1',
+          name: 'Улсын Нэгдүгээр Төв Эмнэлэг',
+          category: 'human',
+          district: 'Сүхбаатар',
+          address: 'СБД, 1-р хороо, Энхтайвны өргөн чөлөө',
+          phone: '11-322450',
+          is247: true,
+          services: ['Яаралтай тусламж', 'Мэс засал', 'Зүрх судас', 'Дотрын эмгэг'],
+          lat: 47.9154,
+          lng: 106.9248,
+        },
+        {
+          id: 'c-2',
+          name: 'Гранд Мед Эмнэлэг',
+          category: 'human',
+          district: 'Хан-Уул',
+          address: 'ХУД, 15-р хороо, Махатма Гандигийн гудамж',
+          phone: '7700-1818',
+          is247: true,
+          services: ['Яаралтай тусламж', 'Дүрс оношилгоо', 'Гэмтэл согог', 'Нөхөн сэргээх'],
+          lat: 47.9022,
+          lng: 106.9065,
+        },
+        {
+          id: 'c-3',
+          name: 'Интермед Эмнэлэг',
+          category: 'human',
+          district: 'Хан-Уул',
+          address: 'ХУД, 15-р хороо, Чингисийн өргөн чөлөө',
+          phone: '1800-1999',
+          is247: true,
+          services: ['Хүүхдийн тасаг', 'Эмэгтэйчүүд', 'Лаборатори', 'Яаралтай тусламж'],
+          lat: 47.8968,
+          lng: 106.9152,
+        },
+        {
+          id: 'c-4',
+          name: 'Сонгдо Эмнэлэг',
+          category: 'human',
+          district: 'Сүхбаатар',
+          address: 'СБД, 8-р хороо, Оюутны гудамж-2',
+          phone: '7011-0001',
+          is247: false,
+          services: ['Дотрын үзлэг', 'Мэдрэл', 'Чих хамар хоолой', 'Урьдчилан сэргийлэх'],
+          lat: 47.9261,
+          lng: 106.9195,
+        },
+        {
+          id: 'c-5',
+          name: 'Амгалан Амаржих Газар',
+          category: 'human',
+          district: 'Баянзүрх',
+          address: 'БЗД, 8-р хороо, Амгалан',
+          phone: '7015-0022',
+          is247: true,
+          services: ['Эх барих', 'Нярайн тасаг', 'Эмэгтэйчүүдийн зөвлөгөө'],
+          lat: 47.9168,
+          lng: 106.9762,
+        },
+        {
+          id: 'c-6',
+          name: 'Аз жаргалтай Тэжээвэр Амьтдын Эмнэлэг (Vet)',
+          category: 'vet',
+          district: 'Баянгол',
+          address: 'БГД, 4-р хороо, Амарсанаагийн гудамж',
+          phone: '9911-4520',
+          is247: false,
+          services: ['Нохой муурны үзлэг', 'Вакцинжуулалт', 'Ариутгал', 'Шүд эмчилгээ'],
+          lat: 47.9142,
+          lng: 106.8894,
+        },
+        {
+          id: 'c-7',
+          name: 'Монгол Мал Эмнэлгийн Клиник (Vet 24/7)',
+          category: 'vet',
+          district: 'Сүхбаатар',
+          address: 'СБД, 11-р хороо, 7 буудлын чиглэл',
+          phone: '9908-7731',
+          is247: true,
+          services: ['Яаралтай мал эмнэлэг', 'Мэс засал', 'Эхо оношилгоо', 'Шимэгчгүйжүүлэлт'],
+          lat: 47.9435,
+          lng: 106.9218,
+        },
+        {
+          id: 'c-8',
+          name: 'Пет Вет Төв Мал Эмнэлэг',
+          category: 'vet',
+          district: 'Баянзүрх',
+          address: 'БЗД, 14-р хороо, Намъянжугийн гудамж',
+          phone: '8811-2940',
+          is247: false,
+          services: ['Тэжээвэр амьтны дотор', 'Мэс засал', 'Вакцин', 'Зөвлөгөө'],
+          lat: 47.9195,
+          lng: 106.9445,
+        },
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE & SUPABASE CLIENT
+      // =========================================================================
+      const state = {
+        currentView: 'home', // 'home' | 'directory'
+        clinics: loadLocalClinics(),
+        surveys: loadLocalSurveys(),
+        a11y: loadA11y(),
+        supabaseCfg: loadSupabaseCfg(),
+        supabaseConnected: false,
+        filters: {
+          query: '',
+          category: 'all',
+          district: 'all',
+          only247: false,
+        },
+        selectedClinicId: null,
+        userLocation: null,
+        mapCenter: { lat: UB_CENTER[0], lng: UB_CENTER[1] },
+        surveyRating: 5,
+      };
+
+      let supabaseClient = null;
+      let leafletMap = null;
+      let markersLayer = null;
+      let userMarker = null;
+      let nominatimSearchMarker = null;
+
+      // =========================================================================
+      // 3. LOCALSTORAGE & SUPABASE PERSISTENCE
+      // =========================================================================
+      function normalizeSupabaseUrl(rawUrl) {
+        return String(rawUrl || '')
+          .trim()
+          .replace(/\/rest\/v1\/?$/i, '')
+          .replace(/\/+$/, '');
+      }
+
+      function loadLocalClinics() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.CLINICS);
+          if (!raw) return [...INITIAL_CLINICS];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...INITIAL_CLINICS];
+        } catch (e) {
+          return [...INITIAL_CLINICS];
+        }
+      }
+
+      function saveLocalClinics() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.CLINICS, JSON.stringify(state.clinics));
+        } catch (e) {}
+      }
+
+      function loadLocalSurveys() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.SURVEYS);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveLocalSurveys() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SURVEYS, JSON.stringify(state.surveys));
+        } catch (e) {}
+      }
+
+      function loadA11y() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.A11Y);
+          return raw ? JSON.parse(raw) : { fontScale: 1, highContrast: false, darkMode: false };
+        } catch (e) {
+          return { fontScale: 1, highContrast: false, darkMode: false };
+        }
+      }
+
+      function saveA11y() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.A11Y, JSON.stringify(state.a11y));
+        } catch (e) {}
+      }
+
+      function loadSupabaseCfg() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.SUPABASE);
+          if (!raw) return { ...DEFAULT_SUPABASE_CONFIG };
+          const parsed = JSON.parse(raw);
+          return {
+            url: normalizeSupabaseUrl(parsed.url || DEFAULT_SUPABASE_CONFIG.url),
+            anonKey: String(parsed.anonKey || DEFAULT_SUPABASE_CONFIG.anonKey).trim(),
+          };
+        } catch (e) {
+          return { ...DEFAULT_SUPABASE_CONFIG };
+        }
+      }
+
+      function saveSupabaseCfg() {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SUPABASE, JSON.stringify(state.supabaseCfg));
+        } catch (e) {}
+      }
+
+      function updateSupabaseStatusUI(connected, labelText) {
+        state.supabaseConnected = connected;
+        const dot = document.getElementById('supabase-dot');
+        const label = document.getElementById('supabase-status-label');
+        const footerNote = document.getElementById('footer-db-note');
+
+        if (dot) {
+          dot.className = `w-2 h-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`;
+        }
+        if (label) {
+          label.textContent = labelText || (connected ? 'Supabase: Холбогдсон' : 'Supabase');
+        }
+        if (footerNote) {
+          footerNote.textContent = connected
+            ? 'Өгөгдлийн сан: Supabase PostgreSQL (Идэвхтэй синк)'
+            : 'Өгөгдлийн сан: LocalStorage (Supabase тохируулах боломжтой)';
+        }
+      }
+
+      async function initSupabaseAndSync(showFeedback = false) {
+        const cleanUrl = normalizeSupabaseUrl(state.supabaseCfg && state.supabaseCfg.url);
+        const cleanKey = String((state.supabaseCfg && state.supabaseCfg.anonKey) || '').trim();
+        state.supabaseCfg = { url: cleanUrl, anonKey: cleanKey };
+        saveSupabaseCfg();
+
+        if (!cleanUrl || !cleanKey || !window.supabase) {
+          supabaseClient = null;
+          updateSupabaseStatusUI(false, 'Local горим');
+          return;
+        }
+
+        try {
+          supabaseClient = window.supabase.createClient(cleanUrl, cleanKey);
+
+          // Fetch clinics from Supabase
+          const { data: dbClinics, error: clinicsErr } = await supabaseClient
+            .from('clinics')
+            .select('*');
+
+          if (clinicsErr) throw clinicsErr;
+
+          if (Array.isArray(dbClinics) && dbClinics.length > 0) {
+            state.clinics = dbClinics.map((row) => ({
+              id: row.id,
+              name: row.name,
+              category: row.category,
+              district: row.district,
+              address: row.address,
+              phone: row.phone,
+              is247: Boolean(row.is247),
+              services: Array.isArray(row.services) ? row.services : [],
+              lat: Number(row.lat),
+              lng: Number(row.lng),
+            }));
+            saveLocalClinics();
+          } else {
+            // Seed initial clinics into empty Supabase table
+            const { error: seedErr } = await supabaseClient.from('clinics').upsert(state.clinics);
+            if (seedErr) throw seedErr;
+          }
+
+          // Fetch surveys from Supabase
+          const { data: dbSurveys, error: surveysErr } = await supabaseClient
+            .from('surveys')
+            .select('*');
+
+          if (surveysErr) throw surveysErr;
+
+          if (Array.isArray(dbSurveys)) {
+            state.surveys = dbSurveys.map((s) => ({
+              id: s.id,
+              clinicId: s.clinic_id,
+              rating: Number(s.rating),
+              comment: s.comment || '',
+              createdAt: s.created_at,
+            }));
+            saveLocalSurveys();
+          }
+
+          updateSupabaseStatusUI(true, 'Supabase: Холбогдсон');
+          refreshAllUI();
+          if (showFeedback) {
+            showBanner('Supabase өгөгдлийн сантай амжилттай холбогдож синк хийлээ!');
+          }
+        } catch (err) {
+          console.error('Supabase sync error:', err);
+          supabaseClient = null;
+          updateSupabaseStatusUI(false, 'Supabase алдаа (Local)');
+          if (showFeedback) {
+            const detail = err && err.message ? ` (${err.message})` : '';
+            showBanner(`Supabase холболтод алдаа гарлаа${detail}. Хүснэгт болон RLS эрхээ шалгана уу.`);
+          }
+        }
+      }
+
+      // =========================================================================
+      // 4. VIEW SWITCHING (HOME PAGE <-> DIRECTORY & MAP)
+      // =========================================================================
+      function switchView(viewName) {
+        state.currentView = viewName;
+        const homeEl = document.getElementById('home-view');
+        const dirEl = document.getElementById('directory-view');
+        const navHome = document.getElementById('nav-home-btn');
+        const navDir = document.getElementById('nav-directory-btn');
+
+        const isHome = viewName === 'home';
+        homeEl.classList.toggle('hidden', !isHome);
+        dirEl.classList.toggle('hidden', isHome);
+
+        // Active tab styling
+        navHome.classList.toggle('bg-white', isHome);
+        navHome.classList.toggle('dark:bg-slate-900', isHome);
+        navHome.classList.toggle('text-blue-700', isHome);
+        navHome.classList.toggle('dark:text-blue-300', isHome);
+        navHome.classList.toggle('shadow-xs', isHome);
+        navHome.classList.toggle('text-slate-600', !isHome);
+
+        navDir.classList.toggle('bg-white', !isHome);
+        navDir.classList.toggle('dark:bg-slate-900', !isHome);
+        navDir.classList.toggle('text-blue-700', !isHome);
+        navDir.classList.toggle('dark:text-blue-300', !isHome);
+        navDir.classList.toggle('shadow-xs', !isHome);
+        navDir.classList.toggle('text-slate-600', isHome);
+
+        if (!isHome) {
+          initLeafletMapIfNeeded();
+          setTimeout(() => {
+            if (leafletMap) leafletMap.invalidateSize();
+            renderLeafletMarkers();
+          }, 80);
+        } else {
+          updateHomeStats();
+        }
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function updateHomeStats() {
+        const total = state.clinics.length;
+        const human = state.clinics.filter((c) => c.category === 'human').length;
+        const vet = state.clinics.filter((c) => c.category === 'vet').length;
+        const count247 = state.clinics.filter((c) => c.is247).length;
+
+        document.getElementById('stat-total').textContent = String(total);
+        document.getElementById('stat-human').textContent = String(human);
+        document.getElementById('stat-vet').textContent = String(vet);
+        document.getElementById('stat-247').textContent = String(count247);
+
+        if (state.surveys.length > 0) {
+          const avg = (state.surveys.reduce((a, s) => a + s.rating, 0) / state.surveys.length).toFixed(1);
+          document.getElementById('stat-rating-sub').textContent = `Дундаж үнэлгээ: ${avg} ★ (${state.surveys.length})`;
+        } else {
+          document.getElementById('stat-rating-sub').textContent = 'Тасралтгүй ажиллагаатай';
+        }
+      }
+
+      // =========================================================================
+      // 5. OPENSTREETMAP (LEAFLET.JS) & NOMINATIM GEOCODING
+      // =========================================================================
+      function initLeafletMapIfNeeded() {
+        if (leafletMap || typeof window.L === 'undefined') return;
+
+        leafletMap = window.L.map('map-container', {
+          center: UB_CENTER,
+          zoom: 13,
+          zoomControl: true,
+        });
+
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(leafletMap);
+
+        markersLayer = window.L.layerGroup().addTo(leafletMap);
+
+        leafletMap.on('moveend', () => {
+          const c = leafletMap.getCenter();
+          state.mapCenter = { lat: c.lat, lng: c.lng };
+          updateMapReadout();
+        });
+
+        updateMapReadout();
+        renderLeafletMarkers();
+      }
+
+      function createCustomPinIcon(colorHex, isSelected = false) {
+        const size = isSelected ? 26 : 20;
+        const ring = isSelected ? 'box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.28);' : 'box-shadow: 0 2px 6px rgba(0,0,0,0.35);';
+        return window.L.divIcon({
+          className: 'custom-osm-pin',
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+          html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${colorHex};border:3px solid #ffffff;${ring}"></div>`,
+        });
+      }
+
+      function renderLeafletMarkers() {
+        if (!leafletMap || !markersLayer) return;
+        markersLayer.clearLayers();
+
+        const filtered = getFilteredClinics();
+        filtered.forEach((clinic) => {
+          const isVet = clinic.category === 'vet';
+          const isSelected = state.selectedClinicId === clinic.id;
+          const color = isVet ? '#16a34a' : '#2563eb';
+
+          const marker = window.L.marker([clinic.lat, clinic.lng], {
+            icon: createCustomPinIcon(color, isSelected),
+            title: clinic.name,
+          });
+
+          marker.bindTooltip(clinic.name, { direction: 'top', offset: [0, -10] });
+          marker.on('click', () => {
+            state.selectedClinicId = clinic.id;
+            renderClinics();
+            updateInfoCard(clinic);
+            renderLeafletMarkers();
+          });
+
+          marker.addTo(markersLayer);
+        });
+
+        if (state.userLocation) {
+          if (userMarker) userMarker.remove();
+          userMarker = window.L.marker([state.userLocation.lat, state.userLocation.lng], {
+            icon: createCustomPinIcon('#f59e0b', true),
+            title: 'Таны байршил',
+          })
+            .bindTooltip('Таны байршил', { direction: 'top' })
+            .addTo(leafletMap);
+        }
+      }
+
+      async function searchNominatimPlace(queryText) {
+        const trimmed = queryText.trim();
+        if (!trimmed) return null;
+
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+          trimmed + ', Ulaanbaatar, Mongolia'
+        )}`;
+        const response = await fetch(url, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error('Nominatim search failed');
+        const results = await response.json();
+        return Array.isArray(results) && results.length > 0 ? results[0] : null;
+      }
+
+      async function reverseNominatim(lat, lng) {
+        try {
+          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
+            lat
+          )}&lon=${encodeURIComponent(lng)}&accept-language=mn`;
+          const res = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (!res.ok) return null;
+          return await res.json();
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // =========================================================================
+      // 6. CLINIC FILTERING, LIST RENDERING & FOCUS
+      // =========================================================================
+      function getFilteredClinics() {
+        const q = state.filters.query.trim().toLowerCase();
+        return state.clinics.filter((c) => {
+          if (state.filters.category !== 'all' && c.category !== state.filters.category) return false;
+          if (state.filters.district !== 'all' && c.district !== state.filters.district) return false;
+          if (state.filters.only247 && !c.is247) return false;
+          if (q) {
+            const haystack = [c.name, c.address, c.district, c.phone, ...(c.services || [])]
+              .join(' ')
+              .toLowerCase();
+            if (!haystack.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function syncFilterControlsUI() {
+        document.getElementById('search-input').value = state.filters.query;
+        document.getElementById('district-select').value = state.filters.district;
+
+        const btn247 = document.getElementById('btn-filter-247');
+        btn247.setAttribute('aria-pressed', String(state.filters.only247));
+        btn247.classList.toggle('bg-amber-500', state.filters.only247);
+        btn247.classList.toggle('text-slate-950', state.filters.only247);
+        btn247.classList.toggle('border-amber-600', state.filters.only247);
+
+        document.querySelectorAll('.category-btn').forEach((b) => {
+          const active = b.dataset.categoryFilter === state.filters.category;
+          b.setAttribute('aria-pressed', String(active));
+          b.classList.toggle('bg-blue-600', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-700', !active);
+        });
+      }
+
+      function getClinicAvgRating(clinicId) {
+        const matching = state.surveys.filter((s) => s.clinicId === clinicId);
+        if (!matching.length) return null;
+        const avg = matching.reduce((sum, item) => sum + item.rating, 0) / matching.length;
+        return { avg: avg.toFixed(1), count: matching.length };
+      }
+
+      function renderSurveySummary() {
+        const el = document.getElementById('survey-summary-text');
+        if (!el) return;
+        if (!state.surveys.length) {
+          el.textContent = 'Үнэлгээ хараахан алга';
+          return;
+        }
+        const avg = (state.surveys.reduce((acc, s) => acc + s.rating, 0) / state.surveys.length).toFixed(1);
+        el.textContent = `${avg} / 5.0 ★ (${state.surveys.length} санал)`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function renderClinics() {
+        const filtered = getFilteredClinics();
+        const listEl = document.getElementById('clinic-list');
+        const countEl = document.getElementById('clinic-count');
+        if (!listEl || !countEl) return;
+
+        countEl.textContent = String(filtered.length);
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="hc-surface bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center">
+              <p class="font-semibold text-base">Тохирох эмнэлэг олдсонгүй</p>
+              <p class="hc-muted text-sm text-slate-500 dark:text-slate-400 mt-1">Хайлтын үг эсвэл шүүлтүүрээ өөрчилж үзнэ үү.</p>
+            </div>
+          `;
+          return;
+        }
+
+        listEl.innerHTML = filtered
+          .map((clinic) => {
+            const isVet = clinic.category === 'vet';
+            const isSelected = state.selectedClinicId === clinic.id;
+            const ratingInfo = getClinicAvgRating(clinic.id);
+            const distKm = state.userLocation
+              ? haversineKm(state.userLocation.lat, state.userLocation.lng, clinic.lat, clinic.lng).toFixed(1)
+              : null;
+
+            return `
+              <article
+                role="listitem"
+                tabindex="0"
+                data-clinic-id="${escapeHtml(clinic.id)}"
+                class="clinic-card hc-surface rounded-2xl p-4 border transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-blue-50/90 dark:bg-blue-950/50 border-blue-500 ring-2 ring-blue-500/30 shadow-md'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 shadow-xs'
+                }"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span class="hc-badge text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                        isVet
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                          : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                      }">
+                        ${isVet ? 'Мал эмнэлэг' : 'Хүний эмнэлэг'}
+                      </span>
+                      <span class="hc-badge text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        ${escapeHtml(clinic.district)}
+                      </span>
+                      ${
+                        clinic.is247
+                          ? '<span class="hc-badge text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">24/7</span>'
+                          : ''
+                      }
+                    </div>
+                    <h3 class="text-base font-bold leading-snug">${escapeHtml(clinic.name)}</h3>
+                  </div>
+
+                  ${
+                    ratingInfo
+                      ? `<span class="text-xs font-bold px-2 py-1 rounded-lg bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">${ratingInfo.avg} ★</span>`
+                      : ''
+                  }
+                </div>
+
+                <p class="hc-muted text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5">${escapeHtml(clinic.address)}</p>
+
+                <div class="flex flex-wrap gap-1.5 mt-2.5">
+                  ${(clinic.services || [])
+                    .slice(0, 4)
+                    .map(
+                      (srv) =>
+                        `<span class="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${escapeHtml(srv)}</span>`
+                    )
+                    .join('')}
+                </div>
+
+                <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                  <a
+                    href="tel:${escapeHtml(clinic.phone.replace(/[^0-9+]/g, ''))}"
+                    class="font-bold text-blue-700 dark:text-blue-400 hover:underline"
+                    onclick="event.stopPropagation()"
+                  >
+                    ☎ ${escapeHtml(clinic.phone)}
+                  </a>
+                  <span class="font-semibold text-slate-600 dark:text-slate-400">
+                    ${distKm !== null ? `${distKm} км зайтай • ` : ''}OSM зураг дээр →
+                  </span>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+
+        listEl.querySelectorAll('.clinic-card').forEach((card) => {
+          const id = card.dataset.clinicId;
+          card.addEventListener('click', () => focusClinic(id));
+          card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              focusClinic(id);
+            }
+          });
+        });
+      }
+
+      function focusClinic(clinicId) {
+        const clinic = state.clinics.find((c) => c.id === clinicId);
+        if (!clinic) return;
+
+        if (state.currentView !== 'directory') {
+          switchView('directory');
+        }
+
+        state.selectedClinicId = clinic.id;
+        state.mapCenter = { lat: clinic.lat, lng: clinic.lng };
+
+        renderClinics();
+        updateInfoCard(clinic);
+        updateMapReadout();
+
+        if (leafletMap) {
+          leafletMap.setView([clinic.lat, clinic.lng], 16, { animate: true });
+          renderLeafletMarkers();
+        }
+      }
+
+      function updateInfoCard(clinic) {
+        const card = document.getElementById('map-info-card');
+        if (!card) return;
+        if (!clinic) {
+          card.classList.add('hidden');
+          return;
+        }
+        const isVet = clinic.category === 'vet';
+        const badge = document.getElementById('info-card-badge');
+        badge.textContent = `${isVet ? 'Мал эмнэлэг' : 'Хүний эмнэлэг'} • ${clinic.district}${clinic.is247 ? ' • 24/7' : ''}`;
+        badge.className = `inline-block text-xs font-bold px-2.5 py-0.5 rounded-full mb-1 ${
+          isVet
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+            : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+        }`;
+
+        document.getElementById('info-card-title').textContent = clinic.name;
+        document.getElementById('info-card-address').textContent = clinic.address;
+        document.getElementById('info-card-services').textContent =
+          'Үйлчилгээ: ' + (clinic.services && clinic.services.length ? clinic.services.join(', ') : 'Ерөнхий үзлэг');
+        document.getElementById('info-card-phone').textContent = '☎ ' + clinic.phone;
+        document.getElementById('info-card-coords').textContent = `${clinic.lat.toFixed(4)}, ${clinic.lng.toFixed(4)}`;
+
+        card.classList.remove('hidden');
+      }
+
+      function updateMapReadout() {
+        const readout = document.getElementById('map-center-readout');
+        if (readout) {
+          readout.textContent = `${state.mapCenter.lat.toFixed(4)}, ${state.mapCenter.lng.toFixed(4)}`;
+        }
+      }
+
+      function refreshAllUI() {
+        updateHomeStats();
+        renderSurveySummary();
+        renderClinics();
+        if (leafletMap) renderLeafletMarkers();
+      }
+
+      // =========================================================================
+      // 7. GEOLOCATION & NEAREST CLINIC
+      // =========================================================================
+      function haversineKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = ((lat2 - lat1) * Math.PI) / 180;
+        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function locateUser() {
+        if (!navigator.geolocation) {
+          showBanner('Таны хөтөч байршил тодорхойлохыг дэмжихгүй байна.');
+          return;
+        }
+        showBanner('Таны байршлыг тодорхойлж байна...');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            state.userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            state.mapCenter = { ...state.userLocation };
+
+            if (leafletMap) {
+              leafletMap.setView([state.userLocation.lat, state.userLocation.lng], 15);
+            }
+
+            const pool = getFilteredClinics().length ? getFilteredClinics() : state.clinics;
+            let nearest = null;
+            let minDist = Infinity;
+            pool.forEach((c) => {
+              const d = haversineKm(state.userLocation.lat, state.userLocation.lng, c.lat, c.lng);
+              if (d < minDist) {
+                minDist = d;
+                nearest = c;
+              }
+            });
+
+            renderClinics();
+            renderLeafletMarkers();
+
+            if (nearest) {
+              showBanner(`Байршил олдлоо! Хамгийн ойр эмнэлэг: ${nearest.name} (${minDist.toFixed(1)} км).`);
+            } else {
+              showBanner('Таны одоогийн байршил OpenStreetMap дээр тэмдэглэгдлээ.');
+            }
+          },
+          () => {
+            state.userLocation = { lat: UB_CENTER[0], lng: UB_CENTER[1] };
+            state.mapCenter = { ...state.userLocation };
+            if (leafletMap) leafletMap.setView(UB_CENTER, 14);
+            renderClinics();
+            renderLeafletMarkers();
+            showBanner('Байршлын зөвшөөрөл олгогдоогүй тул Улаанбаатарын төвийг (Сүхбаатарын талбай) ашиглалаа.');
+          }
+        );
+      }
+
+      // =========================================================================
+      // 8. ACCESSIBILITY, MODALS & EVENT BINDINGS
+      // =========================================================================
+      function showBanner(message) {
+        const banner = document.getElementById('status-banner');
+        const text = document.getElementById('status-banner-text');
+        if (!banner || !text) return;
+        text.textContent = message;
+        banner.classList.remove('hidden');
+        const announcer = document.getElementById('a11y-announcer');
+        if (announcer) announcer.textContent = message;
+      }
+
+      function hideBanner() {
+        const banner = document.getElementById('status-banner');
+        if (banner) banner.classList.add('hidden');
+      }
+
+      function applyA11ySettings() {
+        document.documentElement.style.setProperty('--font-scale', String(state.a11y.fontScale || 1));
+        document.body.classList.toggle('high-contrast', Boolean(state.a11y.highContrast));
+        document.documentElement.classList.toggle('dark', Boolean(state.a11y.darkMode));
+
+        document.getElementById('toggle-high-contrast').checked = Boolean(state.a11y.highContrast);
+        document.getElementById('toggle-dark-mode').checked = Boolean(state.a11y.darkMode);
+
+        document.querySelectorAll('.font-scale-btn').forEach((btn) => {
+          const val = parseFloat(btn.dataset.fontScale);
+          const active = Math.abs(val - (state.a11y.fontScale || 1)) < 0.01;
+          btn.classList.toggle('bg-blue-600', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('border-blue-600', active);
+        });
+
+        saveA11y();
+      }
+
+      let lastFocusedElement = null;
+
+      function openModal(modalId) {
+        const modal = document.getElementById(modalId);
+        if (!modal) return;
+        lastFocusedElement = document.activeElement;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        if (modalId === 'modal-first-aid') {
+          const iframe = document.getElementById('first-aid-iframe');
+          if (iframe && !iframe.src) {
+            iframe.src = iframe.dataset.videoSrc;
+          }
+        }
+
+        if (modalId === 'modal-add-clinic') {
+          if (state.currentView !== 'directory') {
+            switchView('directory');
+          }
+          document.getElementById('picker-crosshair').classList.remove('hidden');
+          document.getElementById('clinic-lat').value = state.mapCenter.lat.toFixed(4);
+          document.getElementById('clinic-lng').value = state.mapCenter.lng.toFixed(4);
+        }
+
+        if (modalId === 'modal-survey') {
+          const select = document.getElementById('survey-clinic');
+          select.innerHTML = state.clinics
+            .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.district)})</option>`)
+            .join('');
+        }
+
+        if (modalId === 'modal-supabase') {
+          document.getElementById('supabase-url').value = state.supabaseCfg.url || DEFAULT_SUPABASE_CONFIG.url;
+          document.getElementById('supabase-anon-key').value = state.supabaseCfg.anonKey || DEFAULT_SUPABASE_CONFIG.anonKey;
+        }
+
+        const firstInput = modal.querySelector('input, select, textarea, button:not([data-close-modal])');
+        if (firstInput) firstInput.focus();
+      }
+
+      function closeModal(modalId) {
+        const modal = document.getElementById(modalId);
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+
+        if (modalId === 'modal-first-aid') {
+          // Stop YouTube playback when closing modal
+          const iframe = document.getElementById('first-aid-iframe');
+          if (iframe) iframe.src = '';
+        }
+
+        if (modalId === 'modal-add-clinic') {
+          document.getElementById('picker-crosshair').classList.add('hidden');
+        }
+
+        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+          lastFocusedElement.focus();
+        }
+      }
+
+      function bindEvents() {
+        // Logo click -> Home page
+        document.getElementById('btn-logo-home').addEventListener('click', () => switchView('home'));
+        document.getElementById('nav-home-btn').addEventListener('click', () => switchView('home'));
+        document.getElementById('nav-directory-btn').addEventListener('click', () => switchView('directory'));
+
+        // Home Page actions
+        document.getElementById('hero-search-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.filters.query = document.getElementById('hero-search-input').value;
+          syncFilterControlsUI();
+          renderClinics();
+          switchView('directory');
+        });
+
+        document.getElementById('hero-btn-open-map').addEventListener('click', () => {
+          state.filters = { query: '', category: 'all', district: 'all', only247: false };
+          syncFilterControlsUI();
+          renderClinics();
+          switchView('directory');
+        });
+
+        document.getElementById('home-link-all-clinics').addEventListener('click', () => {
+          state.filters = { query: '', category: 'all', district: 'all', only247: false };
+          syncFilterControlsUI();
+          renderClinics();
+          switchView('directory');
+        });
+
+        document.getElementById('hero-btn-first-aid').addEventListener('click', () => openModal('modal-first-aid'));
+
+        document.querySelectorAll('[data-home-jump-cat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filters = {
+              query: '',
+              category: btn.dataset.homeJumpCat,
+              district: 'all',
+              only247: false,
+            };
+            syncFilterControlsUI();
+            renderClinics();
+            switchView('directory');
+          });
+        });
+
+        document.getElementById('home-jump-247').addEventListener('click', () => {
+          state.filters = { query: '', category: 'all', district: 'all', only247: true };
+          syncFilterControlsUI();
+          renderClinics();
+          switchView('directory');
+        });
+
+        document.querySelectorAll('.home-district-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filters = {
+              query: '',
+              category: 'all',
+              district: btn.dataset.homeDistrict,
+              only247: false,
+            };
+            syncFilterControlsUI();
+            renderClinics();
+            switchView('directory');
+          });
+        });
+
+        // Directory filters
+        document.getElementById('search-input').addEventListener('input', (e) => {
+          state.filters.query = e.target.value;
+          renderClinics();
+          renderLeafletMarkers();
+        });
+
+        document.querySelectorAll('.category-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filters.category = btn.dataset.categoryFilter;
+            syncFilterControlsUI();
+            renderClinics();
+            renderLeafletMarkers();
+          });
+        });
+
+        document.getElementById('district-select').addEventListener('change', (e) => {
+          state.filters.district = e.target.value;
+          renderClinics();
+          renderLeafletMarkers();
+        });
+
+        document.getElementById('btn-filter-247').addEventListener('click', () => {
+          state.filters.only247 = !state.filters.only247;
+          syncFilterControlsUI();
+          renderClinics();
+          renderLeafletMarkers();
+        });
+
+        document.getElementById('btn-reset-filters').addEventListener('click', () => {
+          state.filters = { query: '', category: 'all', district: 'all', only247: false };
+          syncFilterControlsUI();
+          renderClinics();
+          renderLeafletMarkers();
+        });
+
+        // Nominatim search on Map
+        document.getElementById('nominatim-map-search-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const q = document.getElementById('nominatim-map-query').value;
+          if (!q.trim()) return;
+          const btn = document.getElementById('btn-nominatim-search');
+          btn.disabled = true;
+          btn.textContent = 'Хайж байна...';
+          try {
+            const hit = await searchNominatimPlace(q);
+            if (!hit) {
+              showBanner(`Nominatim: «${q}» байршил Улаанбаатарт олдсонгүй.`);
+            } else {
+              const lat = parseFloat(hit.lat);
+              const lng = parseFloat(hit.lon);
+              state.mapCenter = { lat, lng };
+              updateMapReadout();
+              if (leafletMap) {
+                leafletMap.setView([lat, lng], 16);
+                if (nominatimSearchMarker) nominatimSearchMarker.remove();
+                nominatimSearchMarker = window.L.marker([lat, lng])
+                  .addTo(leafletMap)
+                  .bindPopup(`<strong>${escapeHtml(hit.display_name)}</strong>`)
+                  .openPopup();
+              }
+              showBanner(`Байршил олдлоо: ${hit.display_name}`);
+            }
+          } catch (err) {
+            showBanner('Nominatim хайлтын үйлчилгээ түр саатлаа.');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Байршил олох';
+          }
+        });
+
+        // Geolocation & Map Center controls
+        document.getElementById('btn-locate-me').addEventListener('click', locateUser);
+        document.getElementById('btn-center-ub').addEventListener('click', () => {
+          state.mapCenter = { lat: UB_CENTER[0], lng: UB_CENTER[1] };
+          updateMapReadout();
+          if (leafletMap) leafletMap.setView(UB_CENTER, 13);
+        });
+        document.getElementById('btn-close-info-card').addEventListener('click', () => updateInfoCard(null));
+        document.getElementById('btn-dismiss-banner').addEventListener('click', hideBanner);
+
+        // Header Modal Buttons
+        document.getElementById('btn-open-first-aid').addEventListener('click', () => openModal('modal-first-aid'));
+        document.getElementById('btn-open-add-clinic').addEventListener('click', () => openModal('modal-add-clinic'));
+        document.getElementById('btn-open-survey').addEventListener('click', () => openModal('modal-survey'));
+        document.getElementById('btn-open-supabase').addEventListener('click', () => openModal('modal-supabase'));
+        document.getElementById('btn-open-a11y').addEventListener('click', () => openModal('modal-a11y'));
+
+        document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+          btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            ['modal-first-aid', 'modal-add-clinic', 'modal-survey', 'modal-supabase', 'modal-a11y'].forEach((id) => {
+              const m = document.getElementById(id);
+              if (m && !m.classList.contains('hidden')) closeModal(id);
+            });
+          }
+        });
+
+        // Nominatim Geocode Address inside Add Clinic Modal
+        document.getElementById('btn-nominatim-geocode-address').addEventListener('click', async () => {
+          const addr = document.getElementById('clinic-address').value.trim();
+          if (!addr) {
+            showBanner('Эхлээд хаягаа бичнэ үү.');
+            return;
+          }
+          try {
+            const hit = await searchNominatimPlace(addr);
+            if (!hit) {
+              showBanner('Энэ хаягт тохирох координат Nominatim дээр олдсонгүй.');
+              return;
+            }
+            const lat = parseFloat(hit.lat);
+            const lng = parseFloat(hit.lon);
+            document.getElementById('clinic-lat').value = lat.toFixed(4);
+            document.getElementById('clinic-lng').value = lng.toFixed(4);
+            if (leafletMap) leafletMap.setView([lat, lng], 16);
+            showBanner(`Nominatim координат олдлоо: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+          } catch (err) {
+            showBanner('Nominatim хаяг хайхад алдаа гарлаа.');
+          }
+        });
+
+        // Pick map center + reverse geocode with Nominatim
+        document.getElementById('btn-pick-map-center').addEventListener('click', async () => {
+          const { lat, lng } = state.mapCenter;
+          document.getElementById('clinic-lat').value = lat.toFixed(4);
+          document.getElementById('clinic-lng').value = lng.toFixed(4);
+
+          const addrInput = document.getElementById('clinic-address');
+          if (!addrInput.value.trim()) {
+            const rev = await reverseNominatim(lat, lng);
+            if (rev && rev.display_name) {
+              addrInput.value = rev.display_name.split(',').slice(0, 3).join(', ');
+            }
+          }
+          showBanner(`OpenStreetMap төв координат (${lat.toFixed(4)}, ${lng.toFixed(4)}) авлаа.`);
+        });
+
+        // Add Clinic Submit (saves to Supabase if connected + localStorage)
+        document.getElementById('form-add-clinic').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = document.getElementById('clinic-name').value.trim();
+          const category = document.getElementById('clinic-category').value;
+          const district = document.getElementById('clinic-district').value;
+          const address = document.getElementById('clinic-address').value.trim();
+          const phone = document.getElementById('clinic-phone').value.trim();
+          const is247 = document.getElementById('clinic-is247').checked;
+          const servicesRaw = document.getElementById('clinic-services').value;
+          const lat = parseFloat(document.getElementById('clinic-lat').value);
+          const lng = parseFloat(document.getElementById('clinic-lng').value);
+
+          if (!name || !address || !phone || Number.isNaN(lat) || Number.isNaN(lng)) {
+            showBanner('Шаардлагатай талбаруудыг зөв бөглөнө үү.');
+            return;
+          }
+
+          const services = servicesRaw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const newClinic = {
+            id: 'c-' + Date.now(),
+            name,
+            category,
+            district,
+            address,
+            phone,
+            is247,
+            services: services.length ? services : ['Ерөнхий үзлэг'],
+            lat,
+            lng,
+          };
+
+          state.clinics.unshift(newClinic);
+          saveLocalClinics();
+
+          if (supabaseClient) {
+            const { error } = await supabaseClient.from('clinics').insert([newClinic]);
+            if (error) {
+              console.error('Supabase insert clinic error:', error);
+              showBanner(`«${newClinic.name}» локал хадгалагдлаа (Supabase алдаа: ${error.message}).`);
+            } else {
+              showBanner(`«${newClinic.name}» эмнэлэг Supabase өгөгдлийн санд хадгалагдлаа.`);
+            }
+          } else {
+            showBanner(`«${newClinic.name}» эмнэлэг амжилттай бүртгэгдлээ.`);
+          }
+
+          e.target.reset();
+          closeModal('modal-add-clinic');
+          updateHomeStats();
+          focusClinic(newClinic.id);
+        });
+
+        // Survey Stars & Submit (saves to Supabase if connected + localStorage)
+        document.querySelectorAll('.star-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.surveyRating = parseInt(btn.dataset.rating, 10);
+            document.querySelectorAll('.star-btn').forEach((b) => {
+              const r = parseInt(b.dataset.rating, 10);
+              const selected = r <= state.surveyRating;
+              b.classList.toggle('bg-amber-400', selected);
+              b.classList.toggle('text-slate-950', selected);
+              b.classList.toggle('border-amber-500', selected);
+            });
+          });
+        });
+
+        document.getElementById('form-survey').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const clinicId = document.getElementById('survey-clinic').value;
+          const comment = document.getElementById('survey-comment').value.trim();
+          const entry = {
+            id: 's-' + Date.now(),
+            clinicId,
+            rating: state.surveyRating,
+            comment,
+            createdAt: new Date().toISOString(),
+          };
+
+          state.surveys.push(entry);
+          saveLocalSurveys();
+
+          if (supabaseClient) {
+            await supabaseClient.from('surveys').insert([
+              {
+                id: entry.id,
+                clinic_id: entry.clinicId,
+                rating: entry.rating,
+                comment: entry.comment,
+                created_at: entry.createdAt,
+              },
+            ]);
+          }
+
+          refreshAllUI();
+          e.target.reset();
+          closeModal('modal-survey');
+          showBanner('Таны сэтгэл ханамжийн үнэлгээ хадгалагдлаа. Баярлалаа!');
+        });
+
+        // Supabase Config Form
+        document.getElementById('form-supabase-config').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          state.supabaseCfg = {
+            url: normalizeSupabaseUrl(document.getElementById('supabase-url').value),
+            anonKey: document.getElementById('supabase-anon-key').value.trim(),
+          };
+          saveSupabaseCfg();
+          closeModal('modal-supabase');
+          await initSupabaseAndSync(true);
+        });
+
+        document.getElementById('btn-disconnect-supabase').addEventListener('click', () => {
+          state.supabaseCfg = { url: '', anonKey: '' };
+          saveSupabaseCfg();
+          supabaseClient = null;
+          updateSupabaseStatusUI(false, 'Local горим');
+          closeModal('modal-supabase');
+          showBanner('Supabase холболтыг салгаж LocalStorage горимд шилжлээ.');
+        });
+
+        document.getElementById('btn-copy-sql').addEventListener('click', () => {
+          const sqlText = document.getElementById('supabase-sql-snippet').textContent;
+          const tempArea = document.createElement('textarea');
+          tempArea.value = sqlText;
+          document.body.appendChild(tempArea);
+          tempArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(tempArea);
+          showBanner('Supabase SQL код санах ойд хуулагдлаа!');
+        });
+
+        // WCAG Accessibility Controls
+        document.querySelectorAll('.font-scale-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.a11y.fontScale = parseFloat(btn.dataset.fontScale);
+            applyA11ySettings();
+          });
+        });
+
+        document.getElementById('toggle-high-contrast').addEventListener('change', (e) => {
+          state.a11y.highContrast = e.target.checked;
+          applyA11ySettings();
+        });
+
+        document.getElementById('toggle-dark-mode').addEventListener('change', (e) => {
+          state.a11y.darkMode = e.target.checked;
+          applyA11ySettings();
+        });
+      }
+
+      // =========================================================================
+      // 9. INITIALIZATION
+      // =========================================================================
+      document.addEventListener('DOMContentLoaded', async () => {
+        bindEvents();
+        applyA11ySettings();
+        refreshAllUI();
+        switchView('home');
+        await initSupabaseAndSync(false);
+      });
+    })();
+  </script>
+</body>
+</html>
